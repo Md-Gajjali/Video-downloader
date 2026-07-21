@@ -163,7 +163,7 @@ export default function Home() {
                     <span>Processing...</span>
                   </>
                 ) : (
-                  <span>Fetch Links</span>
+                  <span>Get Video</span>
                 )}
               </button>
             </div>
@@ -205,6 +205,7 @@ export default function Home() {
             </div>
 
             {/* 🎬 SECTION 1: VIDEO FORMATS (480p and above) */}
+
             {videoList.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
@@ -268,6 +269,7 @@ export default function Home() {
             )}
 
             {/* 🎵 SECTION 2: AUDIO FORMATS */}
+
             {audioList.length > 0 && (
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-2">
@@ -351,7 +353,6 @@ export default function Home() {
 
       </div>
 
-      {/* Developer Footer Credit */}
       <footer className="w-full text-center z-10 py-6 border-t border-slate-800/40 mt-12">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-md shadow-lg text-xs font-medium text-slate-400">
           <Code2 className="w-4 h-4 text-purple-400" />
