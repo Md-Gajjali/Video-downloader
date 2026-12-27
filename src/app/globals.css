@@ -1,26 +1,269 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface-page: #ffffff;
+  --surface-pearl: #f8fafc;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #94a3b8;
+  --ruby-500: #e11d48;
+  --ruby-600: #dc2626;
+  --ruby-700: #be123c;
+  --ruby-soft: #fff1f2;
+  --border-subtle: rgba(15, 23, 42, 0.08);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--surface-page);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* =========================================================
+   Studio-Grade Pure White Canvas + Refined Ruby Aura
+   ========================================================= */
+.ambient-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfcfd 65%, #f8fafc 100%);
+}
+
+.ambient-halo-main {
+  position: absolute;
+  top: -210px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(980px, 115vw);
+  height: 440px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(225, 29, 72, 0.085) 0%,
+    rgba(244, 63, 94, 0.04) 44%,
+    rgba(255, 255, 255, 0) 76%
+  );
+  filter: blur(50px);
+  animation: haloBreathe 13s ease-in-out infinite alternate;
+}
+
+@keyframes haloBreathe {
+  0% {
+    transform: translateX(-50%) scale(0.97);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(-50%) scale(1.06);
+    opacity: 1;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* =========================================================
+   Clean Elevated Surfaces & Frosted Ruby Glass Buttons
+   ========================================================= */
+.soft-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(15, 23, 42, 0.075);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 18px 42px -16px rgba(15, 23, 42, 0.08);
+}
+
+.command-shell {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.035),
+    0 24px 48px -18px rgba(15, 23, 42, 0.1);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.command-shell:focus-within {
+  border-color: rgba(225, 29, 72, 0.45);
+  box-shadow:
+    0 0 0 4px rgba(225, 29, 72, 0.08),
+    0 24px 52px -16px rgba(225, 29, 72, 0.15);
+}
+
+/* Minimal Segmented Pill */
+.segmented-track {
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+}
+
+.segmented-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    0 4px 10px -2px rgba(15, 23, 42, 0.06);
+}
+
+/* Signature Ruby-Crimson Glass Primary Button */
+.btn-red-glass {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 55%, #dc2626 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 1px 2px rgba(159, 18, 57, 0.24),
+    0 10px 22px -8px rgba(225, 29, 72, 0.5);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    filter 180ms ease;
+  cursor: pointer;
+}
+
+.btn-red-glass::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-red-glass:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 14px 28px -8px rgba(225, 29, 72, 0.58);
+}
+
+.btn-red-glass:hover:not(:disabled)::before {
+  left: 150%;
+}
+
+.btn-red-glass:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-red-glass:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Soft Ghost Button */
+.btn-soft-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: #f8fafc;
+  color: #334155;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+  cursor: pointer;
+}
+
+.btn-soft-glass:hover:not(:disabled) {
+  background: #fff1f2;
+  border-color: rgba(225, 29, 72, 0.24);
+  color: #be123c;
+}
+
+.btn-soft-glass:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-soft-glass:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Resolution Selector Pill Button */
+.res-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease,
+    background 160ms ease;
+  cursor: pointer;
+}
+
+.res-pill:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  border-color: rgba(225, 29, 72, 0.42);
+  background: #fffafb;
+  box-shadow: 0 10px 24px -12px rgba(225, 29, 72, 0.22);
+}
+
+.res-pill-selected {
+  border-color: #e11d48;
+  background: #fff1f2;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.1);
+}
+
+.res-pill:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-halo-main {
+    animation: none;
+  }
+  .btn-red-glass::before {
+    display: none;
+  }
 }

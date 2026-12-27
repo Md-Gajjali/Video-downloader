@@ -1,94 +1,179 @@
 import { NextResponse } from 'next/server';
-import axios from 'axios';
+import {
+  callSecondaryFallbackApi,
+  callUpstream,
+  detectPlatform,
+  formatApiError,
+  normalizeFetchResponse,
+  normalizeYouTubeInfoResponse,
+} from '@/lib/fastsaver';
+import {
+  checkRateLimit,
+  getClientIp,
+  isSafeMediaContentType,
+  sanitizeDownloadFilename,
+  validateSafeMediaUrl,
+} from '@/lib/security';
 
-// URL সিকিউরিটি চেক ফাংশন (SQLi, XSS এবং SSRF Protection)
-function isValidVideoUrl(urlString) {
-  try {
-    const parsedUrl = new URL(urlString);
-    
-    // ১. শুধুমাত্র http এবং https এলাউ করবে
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return false;
-    }
+const MIME_MAP = {
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  m3u8: 'application/vnd.apple.mpegurl',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
 
-    // ২. Localhost বা প্রাইভেট IP ব্লক করা (SSRF Protection)
-    const hostname = parsedUrl.hostname;
-    if (
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname.startsWith('192.168.') ||
-      hostname.startsWith('10.')
-    ) {
-      return false;
-    }
-
-    return true;
-  } catch (e) {
-    return false; // ইনপুটটি ভ্যালিড URL না হলে ফেইল করবে
-  }
-}
-
+/**
+ * POST /api/download
+ * Extracts video thumbnail & available qualities with strict SQLi/XSS/SSRF filtering
+ * and automatic Dual-API failover (Primary API -> Secondary Fallback API).
+ */
 export async function POST(req) {
   try {
+    const rate = checkRateLimit(getClientIp(req), { limit: 45, windowMs: 60_000 });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many requests. Wait ${rate.retryAfter}s and try again.` },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
-    const videoUrl = body.videoUrl?.trim();
-
-    // সিকিউরিটি ফিল্টার ১: ইনপুট ভ্যালিডেশন
-    if (!videoUrl || typeof videoUrl !== 'string') {
-      return NextResponse.json({ success: false, error: 'Invalid URL input' }, { status: 400 });
+    const validation = validateSafeMediaUrl(body?.videoUrl);
+    if (!validation.ok) {
+      return NextResponse.json({ success: false, error: validation.error }, { status: 400 });
     }
 
-    // সিকিউরিটি ফিল্টার ২: Malicious Link & SQLi Character Sanitization
-    if (!isValidVideoUrl(videoUrl)) {
-      return NextResponse.json({ success: false, error: 'Please enter a valid video URL' }, { status: 400 });
+    const videoUrl = validation.url;
+    const platform = detectPlatform(videoUrl);
+
+    // 1. Try Primary API (FastSaver Direct / RapidAPI FastSaver)
+    let primaryError = null;
+    let primaryStatus = 500;
+
+    if (platform.id === 'youtube') {
+      const upstream = await callUpstream('/youtube/info', {
+        method: 'GET',
+        params: { url: videoUrl },
+      });
+
+      if (upstream?.ok && upstream.status < 400 && upstream.data?.ok !== false) {
+        const normalized = normalizeYouTubeInfoResponse(upstream.data, videoUrl);
+        return NextResponse.json({ success: true, data: normalized });
+      }
+
+      primaryStatus = upstream?.status || 502;
+      primaryError = upstream?.ok ? formatApiError(upstream.status, upstream.data) : upstream?.error;
+    } else {
+      const upstream = await callUpstream('/fetch', {
+        method: 'GET',
+        params: { url: videoUrl },
+      });
+
+      if (upstream?.ok && upstream.status < 400 && upstream.data?.ok !== false) {
+        const normalized = normalizeFetchResponse(upstream.data, videoUrl);
+        if (
+          normalized.videos.length > 0 ||
+          normalized.images.length > 0 ||
+          normalized.audios.length > 0
+        ) {
+          return NextResponse.json({ success: true, data: normalized });
+        }
+      }
+
+      primaryStatus = upstream?.status || 502;
+      primaryError = upstream?.ok ? formatApiError(upstream.status, upstream.data) : upstream?.error;
     }
 
-    const options = {
-      method: 'GET',
-      url: 'https://download-all-in-one-ultimate.p.rapidapi.com/autolink',
-      params: { url: videoUrl },
-      headers: {
-        'x-rapidapi-key': process.env.RAPIDAPI_KEY || '2ba631264fmshbe2306ce30d331fp152849jsnad0fe33ccc1b',
-        'x-rapidapi-host': 'download-all-in-one-ultimate.p.rapidapi.com',
-        'Content-Type': 'application/json',
-      },
-      timeout: 10000, // ১০ সেকেন্ডের বেশি সময় নিলে রিকোয়েস্ট ড্রপ করবে (DoS Protection)
-    };
+    // 2. Automatic Failover to Secondary API (Download All In One – Ultimate)
+    const fallbackData = await callSecondaryFallbackApi(videoUrl);
+    if (
+      fallbackData &&
+      (fallbackData.videos.length > 0 ||
+        fallbackData.images.length > 0 ||
+        fallbackData.audios.length > 0)
+    ) {
+      return NextResponse.json({ success: true, data: fallbackData });
+    }
 
-    const response = await axios.request(options);
-    return NextResponse.json({ success: true, data: response.data });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to process request' }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: primaryError || 'Media extract kora jayni.' },
+      { status: primaryStatus >= 400 ? primaryStatus : 400 }
+    );
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'Request process korte shomossha hoyeche.' },
+      { status: 500 }
+    );
   }
 }
 
+/**
+ * GET /api/download?url=...&ext=mp4&filename=...
+ * Hardened streaming media download proxy (blocks HTML, scripts, executables, and SSRF).
+ */
 export async function GET(req) {
   try {
+    const rate = checkRateLimit(getClientIp(req), { limit: 60, windowMs: 60_000 });
+    if (!rate.allowed) {
+      return new Response('Rate limit exceeded', { status: 429 });
+    }
+
     const { searchParams } = new URL(req.url);
-    const downloadUrl = searchParams.get('url');
-    const ext = (searchParams.get('ext') || 'mp4').replace(/[^a-zA-Z0-9]/g, ''); // এক্সটেনশনে ক্ষতিকর ক্যারেক্টার রিমুভ
-
-    if (!downloadUrl || !isValidVideoUrl(downloadUrl)) {
-      return new Response("Invalid download URL", { status: 400 });
+    const validation = validateSafeMediaUrl(searchParams.get('url'));
+    if (!validation.ok) {
+      return new Response(validation.error, { status: 400 });
     }
 
-    const mediaResponse = await fetch(downloadUrl);
+    const { ext, filename } = sanitizeDownloadFilename(
+      searchParams.get('filename'),
+      searchParams.get('ext')
+    );
 
-    if (!mediaResponse.ok) {
-      throw new Error('Media fetch failed');
-    }
-
-    const isAudio = ext === 'mp3' || ext === 'm4a';
-    const contentType = isAudio ? 'audio/mpeg' : 'video/mp4';
-
-    return new Response(mediaResponse.body, {
+    const mediaResponse = await fetch(validation.url, {
+      redirect: 'follow',
       headers: {
-        'Content-Type': contentType,
-        'Content-Disposition': `attachment; filename="media_${Date.now()}.${ext}"`,
-        'X-Content-Type-Options': 'nosniff', // MIME-type Sniffing Protection
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
       },
     });
-  } catch (error) {
-    return new Response("Download error occurred", { status: 500 });
+
+    if (!mediaResponse.ok || !mediaResponse.body) {
+      const msg =
+        mediaResponse.status === 403 || mediaResponse.status === 404 || mediaResponse.status === 410
+          ? 'Download link expired. Please fetch the video again.'
+          : 'Media fetch failed.';
+      return new Response(msg, { status: mediaResponse.status || 502 });
+    }
+
+    const upstreamContentType = mediaResponse.headers.get('content-type') || '';
+    if (!isSafeMediaContentType(upstreamContentType)) {
+      return new Response('Blocked unsafe file type.', { status: 415 });
+    }
+
+    const contentType = MIME_MAP[ext] || upstreamContentType || 'application/octet-stream';
+    const headers = new Headers({
+      'Content-Type': contentType,
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+
+    const contentLength = mediaResponse.headers.get('content-length');
+    if (contentLength) {
+      headers.set('Content-Length', contentLength);
+    }
+
+    return new Response(mediaResponse.body, {
+      status: 200,
+      headers,
+    });
+  } catch {
+    return new Response('Download error occurred', { status: 500 });
   }
 }
